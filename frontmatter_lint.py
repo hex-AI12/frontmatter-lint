@@ -55,6 +55,11 @@ def looks_like_tags(value: str) -> bool:
         return False
     if value.startswith("["):
         return value.endswith("]") and bool(value[1:-1].strip())
+    if "\n" in value:
+        items = [line.strip() for line in value.splitlines() if line.strip()]
+        return bool(items) and all(
+            item.startswith("-") and bool(item[1:].strip()) for item in items
+        )
     return True
 
 
@@ -87,25 +92,46 @@ def parse_frontmatter(path: Path, text: str, allow_missing: bool) -> tuple[dict[
         return {}, issues
 
     values: dict[str, tuple[str, int]] = {}
+    current_key: str | None = None
     for line_no, line in enumerate(lines[1:end_index - 1], start=2):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        if stripped.startswith("-"):
-            continue  # tolerate simple YAML list continuations
+        if line[:1].isspace() and stripped.startswith("-") and current_key:
+            current_value, key_line = values[current_key]
+            if current_value and not current_value.startswith("-"):
+                issues.append(
+                    Issue(
+                        str(path),
+                        line_no,
+                        "malformed-line",
+                        "list item continuation requires an empty list key",
+                    )
+                )
+                current_key = None
+                continue
+            values[current_key] = (
+                f"{current_value}\n{stripped}" if current_value else stripped,
+                key_line,
+            )
+            continue
         if ":" not in line:
             issues.append(Issue(str(path), line_no, "malformed-line", "frontmatter line must contain key: value"))
+            current_key = None
             continue
         key, value = line.split(":", 1)
         key = key.strip()
         value = value.strip()
         if not KEY_RE.match(key):
             issues.append(Issue(str(path), line_no, "bad-key", f"invalid key name '{key}'"))
+            current_key = None
             continue
         if key in values:
             issues.append(Issue(str(path), line_no, "duplicate-key", f"duplicate key '{key}'"))
+            current_key = None
             continue
         values[key] = (value, line_no)
+        current_key = key
     return values, issues
 
 

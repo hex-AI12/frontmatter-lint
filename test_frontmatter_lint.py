@@ -45,6 +45,39 @@ class FrontmatterLintTests(unittest.TestCase):
         issues = self.lint_text("---\ntitle: Note\ncreated: 2026-99-99\n---\n")
         self.assertTrue(any(issue.code == "bad-date" for issue in issues))
 
+    def test_block_style_tags_are_valid(self):
+        issues = self.lint_text(
+            "---\n"
+            "title: Note\n"
+            "created: 2026-04-25\n"
+            "tags:\n"
+            "  - one\n"
+            "  - two\n"
+            "---\n"
+        )
+        self.assertFalse(any(issue.code == "bad-tags" for issue in issues))
+
+    def test_empty_block_style_tags_are_invalid(self):
+        issues = self.lint_text(
+            "---\n"
+            "title: Note\n"
+            "created: 2026-04-25\n"
+            "tags:\n"
+            "---\n"
+        )
+        self.assertTrue(any(issue.code == "bad-tags" for issue in issues))
+
+    def test_block_list_without_key_is_malformed(self):
+        issues = self.lint_text(
+            "---\n"
+            "title: Note\n"
+            "  - orphan\n"
+            "created: 2026-04-25\n"
+            "tags: [one]\n"
+            "---\n"
+        )
+        self.assertTrue(any(issue.code == "malformed-line" for issue in issues))
+
     def test_json_shape(self):
         issue = fl.Issue("a.md", 1, "code", "message")
         self.assertEqual(issue.path, "a.md")
