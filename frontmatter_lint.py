@@ -38,8 +38,36 @@ def iter_markdown(paths: Iterable[str]) -> list[Path]:
     return sorted(set(files))
 
 
+def strip_inline_comment(value: str) -> str:
+    """Remove YAML-style inline comments from scalar values.
+
+    A ``#`` starts a comment when it appears outside quotes and is preceded by
+    whitespace (or starts the value). Literal ``#`` characters inside quoted
+    strings, or embedded in unquoted words, are preserved.
+    """
+    quote: str | None = None
+    escaped = False
+    for idx, char in enumerate(value):
+        if escaped:
+            escaped = False
+            continue
+        if quote == '"' and char == "\\":
+            escaped = True
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+            continue
+        if char in {'"', "'"}:
+            quote = char
+            continue
+        if char == "#" and (idx == 0 or value[idx - 1].isspace()):
+            return value[:idx].rstrip()
+    return value.strip()
+
+
 def strip_quotes(value: str) -> str:
-    value = value.strip()
+    value = strip_inline_comment(value)
     if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
         return value[1:-1]
     return value
@@ -50,7 +78,7 @@ def is_empty(value: str) -> bool:
 
 
 def looks_like_tags(value: str) -> bool:
-    value = value.strip()
+    value = strip_inline_comment(value)
     if is_empty(value):
         return False
     if value.startswith("["):

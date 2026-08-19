@@ -45,6 +45,27 @@ class FrontmatterLintTests(unittest.TestCase):
         issues = self.lint_text("---\ntitle: Note\ncreated: 2026-99-99\n---\n")
         self.assertTrue(any(issue.code == "bad-date" for issue in issues))
 
+    def test_inline_comments_do_not_break_scalar_validation(self):
+        issues = self.lint_text(
+            "---\n"
+            "title: Note # imported from old docs\n"
+            "created: 2026-04-25 # migration date\n"
+            "tags: [one, two] # required by publisher\n"
+            "---\n"
+        )
+        self.assertEqual([], issues)
+
+    def test_inline_comments_do_not_hide_empty_values(self):
+        issues = self.lint_text("---\ntitle: \"\" # TODO\ncreated: 2026-04-25\n---\n")
+        self.assertTrue(any(issue.code == "empty-value" for issue in issues))
+
+    def test_hash_inside_quotes_is_preserved(self):
+        issues = self.lint_text("---\ntitle: \"Release #1\"\ncreated: 2026-04-25\n---\n")
+        self.assertFalse(any(issue.code == "empty-value" for issue in issues))
+
+    def test_hash_embedded_in_unquoted_value_is_preserved(self):
+        self.assertEqual("release#1", fl.strip_quotes("release#1"))
+
     def test_block_style_tags_are_valid(self):
         issues = self.lint_text(
             "---\n"
